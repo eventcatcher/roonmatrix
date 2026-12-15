@@ -182,6 +182,8 @@ class CoverRowAnimationState extends State<CoverRowAnimation>
         itemList: coverList,
         indexesToRemove: indexesToRemove,
         buildItem: (item, animation) => SizeTransition(
+          // must match the key used in CoverRow's itemBuilder
+          key: ValueKey('CoverRowItem-${item.zoneName}'),
           axis: Axis.horizontal,
           sizeFactor: animation,
           child: AnimatedSwitcher(

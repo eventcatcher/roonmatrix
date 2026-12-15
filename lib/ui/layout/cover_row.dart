@@ -138,7 +138,11 @@ class _CoverRowState extends State<CoverRow> {
       itemBuilder: (context, index, animation) {
         final coverModelItem = coverList[index];
 
+        // Stable key per zone: prevents the AnimatedList from reusing the
+        // element (and AnimatedSwitcher state) of a removed item for the
+        // item that moves into its slot afterwards.
         return SizeTransition(
+          key: ValueKey('CoverRowItem-${coverModelItem.zoneName}'),
           sizeFactor: animation,
           axis: Axis.horizontal,
           child: AnimatedSwitcher(
