@@ -2,9 +2,10 @@
     package="de.eventcatcher.roonmatrix">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERMAL_STORAGE"/>
-    <uses-permission android:name="android.permission.READ_EXTERMAL_STORAGE"/>
-    <uses-permission android:name="android.permission.MANAGE_EXTERMAL_STORAGE"/>
+    <!-- Enable when targetSdk is raised to 37 or higher (do not declare it for targetSdk 36 or lower).
+         It must also be requested at runtime before the python backend starts the roon discovery.
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
