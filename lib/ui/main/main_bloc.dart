@@ -21,6 +21,7 @@ import 'package:roonmatrix/model/config_definition_item.dart';
 import 'package:roonmatrix/model/cover_model.dart';
 import 'package:roonmatrix/model/item_type_structure.dart';
 import 'package:roonmatrix/model/ping_data.dart';
+import 'package:roonmatrix/ui/main/pending_zone_switch.dart';
 import 'package:roonmatrix/ui/helper/string_extension.dart';
 import 'package:roonmatrix/ui/helper/websocket_service.dart';
 import 'package:roonmatrix/ui/layout/editable_multiline_text.dart';
@@ -71,6 +72,7 @@ class MainBloc extends Bloc<MainEvent, MainState> {
   http.Client client = http.Client();
   Map<String, dynamic> translations = {};
   List<WebSocketService> services = [];
+  final Map<String, PendingZoneSwitch> pendingZoneSwitches = {}; // key: ip
   String inAppVirtualDeviceIp = '';
 
   bool isScanning = false;
@@ -470,6 +472,7 @@ class MainBloc extends Bloc<MainEvent, MainState> {
           }
         }
 
+        applyPendingZoneSwitch(ip: event.ip, info: newInfo, ordered: true);
         info[event.ip] = newInfo;
 
         if (kDebugMode) {
@@ -579,6 +582,7 @@ class MainBloc extends Bloc<MainEvent, MainState> {
                 }
               }
 
+              applyPendingZoneSwitch(ip: ip, info: json, ordered: false);
               info[ip] = json;
 
               String? activeDeviceIp = getFirstDeviceConnectedIp(
@@ -762,6 +766,25 @@ class MainBloc extends Bloc<MainEvent, MainState> {
           'enable': enable,
         };
 
+        // show the new zone immediately and protect it against outdated info data
+        PendingZoneSwitch? zoneSwitch;
+        if (cmd == 'switch' && state.info[ip] != null) {
+          zoneSwitch = PendingZoneSwitch(
+            controlId: controlId,
+            deviceControlId:
+                pendingZoneSwitches[ip]?.deviceControlId ??
+                state.info[ip]['control_id'],
+          );
+          pendingZoneSwitches[ip] = zoneSwitch;
+          emit(
+            state.copyWith(
+              update: DateTime.now(),
+              info: infoWithControlId(ip: ip, controlId: controlId),
+            ),
+          );
+        }
+        bool success = false;
+
         String url = 'http://$ip:$portRestServer/zone_control/';
         try {
           Uri uri = Uri.parse(url);
@@ -776,14 +799,8 @@ class MainBloc extends Bloc<MainEvent, MainState> {
           );
 
           if (response.statusCode == 200) {
-            if (state.info.containsKey(ip)) {
-              Map<String, dynamic> info = Map<String, dynamic>.from(state.info);
-              if (cmd == 'switch') {
-                info[ip]['control_id'] = controlId;
-
-                emit(state.copyWith(update: DateTime.now(), info: info));
-              }
-            }
+            // the device answers with false if the command was rejected
+            success = response.body.trim() != 'false';
             if (kDebugMode) {
               debugPrint(
                 'zoneControl => ip: $ip, controlId: $controlId, cmd: $cmd${payload['enable'] != null ? ', enable: $enable' : ''}',
@@ -793,6 +810,27 @@ class MainBloc extends Bloc<MainEvent, MainState> {
         } catch (e) {
           if (kDebugMode) {
             debugPrint('ZoneControl error by access to $url: $e');
+          }
+        }
+
+        // ignore the result if a newer switch was requested in the meantime
+        if (zoneSwitch != null &&
+            identical(pendingZoneSwitches[ip], zoneSwitch)) {
+          if (success) {
+            zoneSwitch.acknowledge();
+          } else {
+            pendingZoneSwitches.remove(ip);
+            if (state.info[ip] != null) {
+              emit(
+                state.copyWith(
+                  update: DateTime.now(),
+                  info: infoWithControlId(
+                    ip: ip,
+                    controlId: zoneSwitch.deviceControlId,
+                  ),
+                ),
+              );
+            }
           }
         }
       }
@@ -3672,6 +3710,25 @@ class MainBloc extends Bloc<MainEvent, MainState> {
   void setTileExpanded({required String name, required bool expanded}) {
     add(SetTileExpanded(name: name, expanded: expanded));
   }
+
+  void applyPendingZoneSwitch({
+    required String ip,
+    required Map<String, dynamic> info,
+    required bool ordered,
+  }) {
+    if (pendingZoneSwitches[ip]?.apply(info: info, ordered: ordered) == true) {
+      pendingZoneSwitches.remove(ip);
+    }
+  }
+
+  /// copy of the state info with a changed control_id for the given device
+  Map<String, dynamic> infoWithControlId({
+    required String ip,
+    required dynamic controlId,
+  }) => {
+    ...state.info,
+    ip: {...Map<String, dynamic>.from(state.info[ip]), 'control_id': controlId},
+  };
 
   void zoneControl({
     required String ip,
