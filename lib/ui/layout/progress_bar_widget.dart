@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:roonmatrix/color_defs.dart';
+import 'package:roonmatrix/data/main_repository.dart';
 import 'package:roonmatrix/globals.dart';
 import 'package:roonmatrix/ui/main/main_bloc.dart';
 import 'package:roonmatrix/ui/main/main_state.dart';
@@ -61,11 +62,13 @@ class ProgressBarWidgetState extends State<ProgressBarWidget> {
   Map<String, dynamic>? selectedZone;
   double? coverWidth;
 
+  late MainRepository mainRepository;
   late MainBloc mainBloc;
   late StreamSubscription mainBlocSubscription;
 
   @override
   void initState() {
+    mainRepository = RepositoryProvider.of<MainRepository>(context);
     mainBloc = BlocProvider.of<MainBloc>(context);
     mainBloc.getInfo(ip: ip);
     initSubscription();
@@ -131,7 +134,10 @@ class ProgressBarWidgetState extends State<ProgressBarWidget> {
                     if (controlId != null) {
                       if ((info['playmode'] as Map<String, dynamic>)
                           .containsKey(controlId)) {
-                        idle = info['playmode'][controlId] != 'play';
+                        idle = mainRepository.getIdleMode(
+                          info: info,
+                          controlId: controlId,
+                        );
                       }
 
                       isRadio = data['isRadio'];

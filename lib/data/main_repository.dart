@@ -233,17 +233,33 @@ class MainRepository {
     return zoneName;
   }
 
+  /// Returns true if the zone is not playing.
+  ///
+  /// Roon zones: the zone status is used, because on track change the device
+  /// sends playmode 'stop' before the status is updated. 'loading' is a short
+  /// state on track change, not a pause.
+  /// Web zones: the playmode is used, because here the device sends the info
+  /// before the zone status is updated.
   bool getIdleMode({
     required Map<String, dynamic> info,
+    String? controlId,
   }) {
-    bool idle = false;
-
-    if (info['control_id'] != null) {
-      String controlId = info['control_id'];
-      idle = info['playmode'][controlId] != 'play';
+    String? id = controlId ?? info['control_id'];
+    if (id == null) {
+      return false;
     }
 
-    return idle;
+    String? channel = info['channels']?[id];
+    if (channel != null &&
+        channel != 'webserver' &&
+        channel != 'spotifyconnect') {
+      String? status = info['roon_playouts']?[channel]?['status'];
+      if (status != null) {
+        return status != 'playing' && status != 'loading';
+      }
+    }
+
+    return info['playmode']?[id] != 'play';
   }
 
   Future<Map<String, String>> getCustomMessages() async {

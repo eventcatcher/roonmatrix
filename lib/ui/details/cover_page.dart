@@ -198,7 +198,10 @@ class _CoverPageState extends State<CoverPage> with WindowListener {
                       }
                       if ((info['playmode'] as Map<String, dynamic>)
                           .containsKey(controlId)) {
-                        idle = info['playmode'][controlId] != 'play';
+                        idle = mainRepository.getIdleMode(
+                          info: info,
+                          controlId: controlId,
+                        );
                       }
 
                       isRadio = data['isRadio'];
@@ -456,9 +459,8 @@ class _CoverPageState extends State<CoverPage> with WindowListener {
                     child: mainRepository.coverExistInZone(zone: selectedZone)
                         ? Image.network(
                             selectedZone!['cover'],
-                            key: ValueKey(
-                              'BigCover-$selectedZone-$idle-${selectedZone['cover']}',
-                            ),
+                            // only the url: no cross-fade if the cover stays the same
+                            key: ValueKey('BigCover-${selectedZone['cover']}'),
                             fit: BoxFit.contain,
                             alignment: portraitMode
                                 ? Alignment.topCenter

@@ -393,7 +393,10 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                       }
                       if ((info['playmode'] as Map<String, dynamic>)
                           .containsKey(controlId)) {
-                        idle = info['playmode'][controlId] != 'play';
+                        idle = mainRepository.getIdleMode(
+                          info: info,
+                          controlId: controlId,
+                        );
                       }
 
                       isRadio = data['isRadio'];
@@ -460,17 +463,16 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                   child: mainRepository.coverExistInZone(zone: selectedZone)
                       ? Image.network(
                           selectedZone!['cover'],
-                          key: ValueKey(
-                            'BigCover-$selectedZone-$idle-${selectedZone['cover']}',
-                          ),
+                          // only the url: no cross-fade if the cover stays the same
+                          key: ValueKey('BigCover-${selectedZone['cover']}'),
                           fit: BoxFit.contain,
                           alignment: portraitMode
                               ? Alignment.topCenter
                               : Alignment.centerLeft,
-                          colorBlendMode: idle
+                          colorBlendMode: showDimmed
                               ? ColorDefs.idleZoneColorBlendMode
                               : null,
-                          color: idle ? ColorDefs.idleZoneColor : null,
+                          color: showDimmed ? ColorDefs.idleZoneColor : null,
                           width: constraints.maxWidth <= constraints.maxHeight
                               ? double.infinity
                               : null,
@@ -488,7 +490,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                 alignment: portraitMode
                                     ? Alignment.center
                                     : Alignment.centerLeft,
-                                colorFilter: idle
+                                colorFilter: showDimmed
                                     ? ColorDefs.idleZoneColorFilter
                                     : null,
                               ),
@@ -505,7 +507,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                             alignment: portraitMode
                                 ? Alignment.center
                                 : Alignment.centerLeft,
-                            colorFilter: idle
+                            colorFilter: showDimmed
                                 ? ColorDefs.idleZoneColorFilter
                                 : null,
                           ),
@@ -531,11 +533,13 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
   );
 
   void setButtonStatusSwitchInProgressTimer() {
-    statusInProgressTimer = Timer.periodic(
+    statusInProgressTimer?.cancel();
+    statusInProgressTimer = Timer(
       Duration(seconds: buttonStatusSwitchTimeoutInSeconds),
-      (Timer timer) {
-        statusInProgress = '';
-        statusInProgressTimer!.cancel();
+      () {
+        if (mounted) {
+          setState(() => statusInProgress = '');
+        }
       },
     );
   }
@@ -544,6 +548,16 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
       statusInProgress.isNotEmpty &&
       coverModel != null &&
       statusInProgress != coverModel!.status;
+
+  /// keeps the playing state while a track skip is running
+  bool get showAsPlaying =>
+      coverModel!.isPlaying ||
+      statusInProgress == 'previous' ||
+      statusInProgress == 'next';
+
+  /// no dimming while a track skip is running
+  bool get showDimmed =>
+      idle && statusInProgress != 'previous' && statusInProgress != 'next';
 
   Alignment getProgressIndicatorAlignment(String status) {
     if (status == 'previous') {
@@ -717,6 +731,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                   ),
                                 if (coverModel != null)
                                   CoverOverlayButton(
+                                    key: const ValueKey('playPauseButton'),
                                     showDarkMode: true,
                                     alignment: Alignment.center,
                                     coverWidth: coverWidth ?? 0,
@@ -725,8 +740,8 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                             (statusInProgress == 'playing' ||
                                                 statusInProgress ==
                                                     'paused')) ||
-                                        coverModel!.status != 'playing',
-                                    icon: coverModel!.status == 'playing'
+                                        !showAsPlaying,
+                                    icon: showAsPlaying
                                         ? Icon(
                                             Icons.pause,
                                             color: statusUpdateInProgress
@@ -739,7 +754,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                                 ? Colors.grey.shade700
                                                 : null,
                                           ),
-                                    message: coverModel!.status == 'playing'
+                                    message: showAsPlaying
                                         ? translations['controlButtonPauseText'] ??
                                               'pause'
                                         : translations['controlButtonPlayText'] ??
@@ -763,8 +778,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                               : mainBloc.state.activeDeviceIp!,
                                           controlId: coverModel!.controlId,
                                           cmd: 'playmode',
-                                          enable:
-                                              coverModel!.status != 'playing',
+                                          enable: !showAsPlaying,
                                         );
                                       }
                                     },
@@ -773,6 +787,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                     !coverModel!.isRadio &&
                                     statusUpdateInProgress)
                                   Padding(
+                                    key: const ValueKey('buttonProgress'),
                                     padding:
                                         statusInProgress == 'previous' ||
                                             statusInProgress == 'next'
@@ -807,8 +822,9 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                   ),
                                 if (coverModel != null &&
                                     !coverModel!.isRadio &&
-                                    coverModel!.status == 'playing') ...[
+                                    showAsPlaying) ...[
                                   Padding(
+                                    key: const ValueKey('previousButton'),
                                     padding: const EdgeInsets.only(left: 4.0),
                                     child: CoverOverlayButton(
                                       showDarkMode: true,
@@ -827,7 +843,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                           translations['controlButtonPreviousText'] ??
                                           'previous track',
                                       onPressed: () {
-                                        if (coverModel!.status == 'playing') {
+                                        if (showAsPlaying) {
                                           setButtonStatusSwitchInProgressTimer();
                                           setState(() {
                                             statusInProgress = 'previous';
@@ -843,6 +859,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                     ),
                                   ),
                                   Padding(
+                                    key: const ValueKey('nextButton'),
                                     padding: const EdgeInsets.only(right: 4.0),
                                     child: CoverOverlayButton(
                                       showDarkMode: true,
@@ -861,7 +878,7 @@ class _MiniPlayerPageState extends State<MiniPlayerPage> with WindowListener {
                                           translations['controlButtonNextText'] ??
                                           'next track',
                                       onPressed: () {
-                                        if (coverModel!.status == 'playing') {
+                                        if (showAsPlaying) {
                                           setButtonStatusSwitchInProgressTimer();
                                           setState(() {
                                             statusInProgress = 'next';

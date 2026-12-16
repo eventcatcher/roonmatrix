@@ -113,6 +113,14 @@ class _CoverWidgetState extends State<CoverWidget> {
 
     coverModel = widget.coverModel;
 
+    // The widget is kept if only track or status changes (same cover), so the
+    // button progress has to be finished and a failed image retried here.
+    if (oldWidget.coverModel.hash != coverModel.hash) {
+      statusInProgress = '';
+      statusInProgressTimer?.cancel();
+      img = NetworkImage(coverModel.coverUrl);
+    }
+
     if (statusInProgress == coverModel.status) {
       SchedulerBinding.instance.addPostFrameCallback((_) async {
         if (mounted) {
@@ -130,8 +138,20 @@ class _CoverWidgetState extends State<CoverWidget> {
     activeDeviceIp = widget.activeDeviceIp;
   }
 
+  @override
+  void dispose() {
+    statusInProgressTimer?.cancel();
+    super.dispose();
+  }
+
   bool get statusUpdateInProgress =>
       statusInProgress.isNotEmpty && statusInProgress != coverModel.status;
+
+  /// keeps the playing state while a track skip is running
+  bool get showAsPlaying =>
+      coverModel.isPlaying ||
+      statusInProgress == 'previous' ||
+      statusInProgress == 'next';
 
   Alignment getProgressIndicatorAlignment(String status) {
     if (status == 'previous') {
@@ -144,11 +164,13 @@ class _CoverWidgetState extends State<CoverWidget> {
   }
 
   void setButtonStatusSwitchInProgressTimer() {
-    statusInProgressTimer = Timer.periodic(
+    statusInProgressTimer?.cancel();
+    statusInProgressTimer = Timer(
       Duration(seconds: buttonStatusSwitchTimeoutInSeconds),
-      (Timer timer) {
-        statusInProgress = '';
-        statusInProgressTimer!.cancel();
+      () {
+        if (mounted) {
+          setState(() => statusInProgress = '');
+        }
       },
     );
   }
@@ -198,7 +220,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                               children: [
                                 Container(
                                   key: ValueKey(
-                                    'CoverWidgetImage-${coverModel.hash}-${orientation.name}',
+                                    'CoverWidgetImage-${coverModel.coverUrl}-${orientation.name}',
                                   ),
                                   width: coverRowDynamicSize
                                       ? double.infinity
@@ -209,8 +231,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                                   decoration: BoxDecoration(
                                     image: DecorationImage(
                                       fit: BoxFit.cover,
-                                      colorFilter:
-                                          coverModel.status != 'playing'
+                                      colorFilter: !showAsPlaying
                                           ? ColorDefs.idleZoneColorFilter
                                           : null,
                                       image: img,
@@ -234,6 +255,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                                     activeDeviceIp != null &&
                                     statusUpdateInProgress)
                                   Padding(
+                                    key: const ValueKey('buttonProgress'),
                                     padding:
                                         statusInProgress == 'previous' ||
                                             statusInProgress == 'next'
@@ -322,16 +344,17 @@ class _CoverWidgetState extends State<CoverWidget> {
                                 if (activeDeviceIp != null &&
                                     coverWidth > minPlayControlCoverSize &&
                                     (Globals.isDesktopDevice() ||
-                                        coverModel.status != 'playing'))
+                                        !showAsPlaying))
                                   CoverOverlayButton(
+                                    key: const ValueKey('playPauseButton'),
                                     alignment: Alignment.center,
                                     coverWidth: coverWidth,
                                     additionalVisibility:
                                         (statusUpdateInProgress &&
                                             (statusInProgress == 'playing' ||
                                                 statusInProgress == 'pause')) ||
-                                        coverModel.status != 'playing',
-                                    icon: coverModel.status == 'playing'
+                                        !showAsPlaying,
+                                    icon: showAsPlaying
                                         ? Icon(
                                             Icons.pause,
                                             color: statusUpdateInProgress
@@ -350,7 +373,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                                                       : Colors.grey.shade700
                                                 : null,
                                           ),
-                                    message: coverModel.status == 'playing'
+                                    message: showAsPlaying
                                         ? translations['controlButtonPauseText'] ??
                                               'pause'
                                         : translations['controlButtonPlayText'] ??
@@ -374,8 +397,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                                               : mainBloc.state.activeDeviceIp!,
                                           controlId: coverModel.controlId,
                                           cmd: 'playmode',
-                                          enable:
-                                              coverModel.status != 'playing',
+                                          enable: !showAsPlaying,
                                         );
                                       }
                                     },
@@ -383,9 +405,10 @@ class _CoverWidgetState extends State<CoverWidget> {
                                 if (Globals.isDesktopDevice() &&
                                     coverWidth > minPlayControlCoverSize &&
                                     !coverModel.isRadio &&
-                                    coverModel.status == 'playing' &&
+                                    showAsPlaying &&
                                     activeDeviceIp != null) ...[
                                   Padding(
+                                    key: const ValueKey('previousButton'),
                                     padding: const EdgeInsets.only(left: 4.0),
                                     child: CoverOverlayButton(
                                       alignment: Alignment.centerLeft,
@@ -406,7 +429,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                                           translations['controlButtonPreviousText'] ??
                                           'previous track',
                                       onPressed: () {
-                                        if (coverModel.status == 'playing') {
+                                        if (showAsPlaying) {
                                           setButtonStatusSwitchInProgressTimer();
                                           setState(() {
                                             statusInProgress = 'previous';
@@ -422,6 +445,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                                     ),
                                   ),
                                   Padding(
+                                    key: const ValueKey('nextButton'),
                                     padding: const EdgeInsets.only(right: 4.0),
                                     child: CoverOverlayButton(
                                       alignment: Alignment.centerRight,
@@ -442,7 +466,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                                           translations['controlButtonNextText'] ??
                                           'next track',
                                       onPressed: () {
-                                        if (coverModel.status == 'playing') {
+                                        if (showAsPlaying) {
                                           setButtonStatusSwitchInProgressTimer();
                                           setState(() {
                                             statusInProgress = 'next';

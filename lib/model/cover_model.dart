@@ -9,6 +9,10 @@ class CoverModel {
   String track;
   String status;
 
+  /// Roon reports 'loading' for a short time on every track change, this must
+  /// not be treated as paused.
+  bool get isPlaying => status == 'playing' || status == 'loading';
+
   CoverModel({
     required this.hash,
     required this.controlId,

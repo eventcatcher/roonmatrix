@@ -149,7 +149,8 @@ class _CoverRowState extends State<CoverRow> {
             duration: Globals.coverSwitchAnimatedPresetDuration,
             transitionBuilder: Globals.coverSwitchAnimatedPreset,
             child: CoverWidget(
-              key: ValueKey('CoverWidget-${coverModelItem.hash}'),
+              // only the url: no cross-fade if the cover stays the same
+              key: ValueKey('CoverWidget-${coverModelItem.coverUrl}'),
               navigatorKey: navigatorKey,
               translations: translations,
               devices: devices,

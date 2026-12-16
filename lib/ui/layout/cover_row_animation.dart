@@ -190,7 +190,8 @@ class CoverRowAnimationState extends State<CoverRowAnimation>
             duration: Globals.coverSwitchAnimatedPresetDuration,
             transitionBuilder: Globals.coverSwitchAnimatedPreset,
             child: CoverWidget(
-              key: ValueKey('CoverWidget-${item.hash}'),
+              // must match the key used in CoverRow's itemBuilder
+              key: ValueKey('CoverWidget-${item.coverUrl}'),
               navigatorKey: navigatorKey,
               translations: translations,
               devices: devices,
