@@ -181,6 +181,8 @@ flutter:
     - assets/icon/spotify.png
     - assets/icon/spotifyconnect.png
     - assets/icon/applemusic.png
+  # demo mode covers (fictional albums)
+    - assets/demo/
   # data
     - assets/json/translations_en.json
     - assets/json/translations_de.json

@@ -13,6 +13,7 @@ import 'package:network_info_plus/network_info_plus.dart';
 import 'package:python_backend/python_runtime.dart';
 import 'package:restart_app/restart_app.dart' as restart_app;
 import 'package:roonmatrix/color_defs.dart';
+import 'package:roonmatrix/data/demo_mode.dart';
 import 'package:roonmatrix/data/file_repository.dart';
 import 'package:roonmatrix/globals.dart';
 import 'package:roonmatrix/model/config_definition.dart';
@@ -473,6 +474,7 @@ class MainBloc extends Bloc<MainEvent, MainState> {
         }
 
         applyPendingZoneSwitch(ip: event.ip, info: newInfo, ordered: true);
+        if (DemoMode.enabled) DemoMode.apply(newInfo);
         info[event.ip] = newInfo;
 
         if (kDebugMode) {
@@ -583,6 +585,7 @@ class MainBloc extends Bloc<MainEvent, MainState> {
               }
 
               applyPendingZoneSwitch(ip: ip, info: json, ordered: false);
+              if (DemoMode.enabled) DemoMode.apply(json);
               info[ip] = json;
 
               String? activeDeviceIp = getFirstDeviceConnectedIp(

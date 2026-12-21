@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_window_close/flutter_window_close.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:macos_ui/macos_ui.dart';
+import 'package:roonmatrix/data/demo_mode.dart';
 import 'package:roonmatrix/data/file_repository.dart';
 import 'package:roonmatrix/data/main_repository.dart';
 import 'package:roonmatrix/globals.dart';
@@ -49,6 +50,10 @@ void main() async {
 
   WidgetsFlutterBinding.ensureInitialized();
   TerminateRestart.instance.initialize();
+
+  if (DemoMode.enabled) {
+    await DemoMode.startCoverServer();
+  }
 
   if (!useCustomMacMenu) {
     WidgetsBinding.instance.platformMenuDelegate =
