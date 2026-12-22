@@ -196,6 +196,22 @@ class RoonMatrixState extends State<RoonMatrix> {
     ),
   );
 
+  ThemeData? cupertinoMaterialTheme;
+  Brightness? cupertinoMaterialThemeBrightness;
+
+  /// Same Material theme as Flutter derives on every Theme.of() call below a
+  /// CupertinoApp, but computed only once per brightness.
+  ThemeData materialThemeForCupertino(CupertinoThemeData cupertinoTheme) {
+    if (cupertinoMaterialTheme == null ||
+        cupertinoMaterialThemeBrightness != cupertinoTheme.brightness) {
+      cupertinoMaterialThemeBrightness = cupertinoTheme.brightness;
+      cupertinoMaterialTheme = CupertinoBasedMaterialThemeData(
+        themeData: cupertinoTheme,
+      ).materialTheme;
+    }
+    return cupertinoMaterialTheme!;
+  }
+
   ThemeData materialThemeData({required TabBarThemeData tabBarThemeData}) =>
       ThemeData(useMaterial3: false, tabBarTheme: tabBarThemeData);
 
@@ -495,11 +511,28 @@ class RoonMatrixState extends State<RoonMatrix> {
                 builder: (context) {
                   brightnessValue = MediaQuery.of(context).platformBrightness;
 
+                  final CupertinoThemeData cupertinoTheme = CupertinoThemeData(
+                    brightness: Globals.brightness(),
+                    //primaryColor: CupertinoColors.systemBlue,
+                  );
+
                   return CupertinoApp(
                     title: title,
-                    theme: CupertinoThemeData(
-                      brightness: Globals.brightness(),
-                      //primaryColor: CupertinoColors.systemBlue,
+                    theme: cupertinoTheme,
+                    // Provides the Material theme once. Without a Material
+                    // Theme, every Theme.of(context) below a CupertinoApp
+                    // builds a complete new ThemeData (ColorScheme.fromSeed),
+                    // which cost ~100 ms on every rebuild of the start page.
+                    builder: (BuildContext context, Widget? child) => Theme(
+                      data: materialThemeForCupertino(cupertinoTheme),
+                      // Theme sets the Material icon theme, keep the
+                      // Cupertino icon color as before
+                      child: IconTheme(
+                        data: CupertinoIconThemeData(
+                          color: cupertinoTheme.primaryColor,
+                        ),
+                        child: child ?? const SizedBox(),
+                      ),
                     ),
                     localizationsDelegates: [
                       DefaultMaterialLocalizations.delegate,
