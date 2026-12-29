@@ -18,6 +18,7 @@ class DemoTrack {
 /// Enable with: flutter run --dart-define=DEMO=true
 class DemoMode {
   static const bool enabled = bool.fromEnvironment('DEMO');
+  static const String language = 'de'; // track info language: de, en
 
   static const List<DemoTrack> tracks = [
     DemoTrack('paper_lanterns', 'Mira Solenne', 'Paper Lanterns', 'Lift Off'),
@@ -141,14 +142,15 @@ class DemoMode {
       for (final dynamic zone in entry.value as List<dynamic>) {
         if (zone == null) continue;
         final bool active = controlId == '${entry.key}-${zone['zone']}';
-        final String prefix = 'Source: ${entry.key} => Zone: ';
+        final String prefix =
+            '${language == 'de' ? 'Quelle' : 'Source'}: ${entry.key} => Zone: ';
         _addTickerPart(parts, zone, prefix, zone['zone'], active);
       }
     }
     info['vertical_output'] = false;
     info['app_displaystr'] = parts.isEmpty
         ? ''
-        : 'Now playing: ${parts.join(' // ')}';
+        : '${language == 'de' ? 'Sie hoeren' : 'Now playing'}: ${parts.join(' // ')}';
   }
 
   static bool _hasTrack(Map<String, dynamic> zone) =>
@@ -175,7 +177,7 @@ class DemoMode {
         : prefix;
     parts.add(
       '$label$zoneName => Artist: "${zone['artist']}" / '
-      'Album: "${zone['album']}" / Track: "${zone['track']}"',
+      'Album: "${zone['album']}" / ${language == 'de' ? 'Titel' : 'Track'}: "${zone['track']}"',
     );
   }
 }
