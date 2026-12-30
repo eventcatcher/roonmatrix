@@ -18,7 +18,7 @@ class DemoTrack {
 /// Enable with: flutter run --dart-define=DEMO=true
 class DemoMode {
   static const bool enabled = bool.fromEnvironment('DEMO');
-  static const String language = 'de'; // track info language: de, en
+  static const String language = 'en'; // track info language: de, en
 
   static const List<DemoTrack> tracks = [
     DemoTrack('paper_lanterns', 'Mira Solenne', 'Paper Lanterns', 'Lift Off'),
