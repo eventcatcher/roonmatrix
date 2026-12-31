@@ -16,6 +16,7 @@ class DeviceInfo extends StatefulWidget {
   final Map<String, dynamic> info;
   final bool connected;
   final bool isVirtualDevice;
+  final bool debugPing;
   final PingData? pingData;
   final double height;
   final VoidCallback onFinishedPing;
@@ -26,6 +27,7 @@ class DeviceInfo extends StatefulWidget {
     required this.ip,
     required this.connected,
     required this.isVirtualDevice,
+    required this.debugPing,
     required this.pingData,
     required this.info,
     required this.height,
@@ -226,6 +228,13 @@ class _DeviceInfoState extends State<DeviceInfo> {
                   onFinished: () => widget.onFinishedPing(),
                 ),
               ),
+              if (widget.debugPing == true && widget.pingData != null) ...[
+                Text(
+                  '${DateTime.now().difference(widget.pingData!.updatedAt).inSeconds}',
+                  style: TextStyle(fontSize: 10),
+                ),
+                SizedBox(width: 8.0),
+              ],
               if (roonConnectionError == true)
                 Tooltip(
                   message:

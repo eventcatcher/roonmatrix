@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 #
 # Roonmatrix App - display roon, spotify and apple music playout informations and more on 8x8 led matrix display
-# version 2.0.0, date: 22.11.2026
+# version 2.0.1, date: 31.12.2026
 #
 # show what is playing on roon zones and via webservers on Spotify and Apple Music
 # show actual weather, rss feeds and clock
@@ -16,7 +16,7 @@
 # start service: sudo systemctl start roonmatrix.service
 # live log:      journalctl -f
 
-scriptVersion = '2.0.0, date: 22.11.2026'
+scriptVersion = '2.0.1, date: 31.12.2026'
 APP_NAME = "roonmatrix"
 
 startlog = True		# default true: log start and config information
@@ -1200,13 +1200,24 @@ if with_restserver_fastapi is True:
     async def rest_zone_control(payload: dict = Body(...)):
         return remove_notification(payload)
 
+    async def ws_drain_incoming(websocket: WebSocket):
+        # the app answers every message (also pings and notifications) with 'received'. These answers must always be read,
+        # otherwise the receive buffer fills up, the keepalive pong is missed and the connection gets closed
+        try:
+            while True:
+                await websocket.receive_text()
+        except WebSocketDisconnect:
+            pass
+
     @wsapp.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
         global ws_update_queue, ws_notification_queue
         ws_ping_seconds = 15
-        last_ping = datetime.now()
+        last_ping = datetime.min # send first ping immediately after connect
+        data = None
+        await ws_manager.connect(websocket)
+        drain_task = asyncio.create_task(ws_drain_incoming(websocket))
         try:
-            await ws_manager.connect(websocket)
             ip = websocket.client.host
             data = getInfoData()
             ws_update_queue[ip] = [data]
@@ -1215,31 +1226,35 @@ if with_restserver_fastapi is True:
         
             while True:
                 await asyncio.sleep(1)
+                if drain_task.done(): # client disconnected (sending to a closed connection does not always raise an error)
+                    break
                 flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] clients: {','.join(ws_update_queue.keys())}, ")
+                # ping is independent of the update queue, otherwise frequent info updates suppress it
+                if (last_ping + timedelta(0,ws_ping_seconds)) < datetime.now():
+                    last_ping = datetime.now()
+                    flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] ping client: {websocket.client}")
+                    await ws_manager.send_text('ping', websocket) # send ping every x seconds (ws_ping_seconds)
                 if ip in ws_update_queue and len(ws_update_queue[ip]) > 0:
                     data = ws_update_queue[ip][0]
                     flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] sending info data to: {websocket.client}, app_displaystr: {data['app_displaystr']}")
                     await ws_manager.send_json(data, websocket)
-                    message = await websocket.receive_text()
-                    flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] received from {websocket.client}: {message}")
-                    if message == 'received' and len(ws_update_queue[ip]) > 0:
+                    if len(ws_update_queue[ip]) > 0:
                         ws_update_queue[ip].pop(0)
                         flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] pop queue from {websocket.client}, rest: {len(ws_update_queue[ip])}")
                 else:
-                    if (last_ping + timedelta(0,ws_ping_seconds)) < datetime.now():
-                        last_ping = datetime.now()
-                        flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] ping client: {websocket.client}")
-                        await ws_manager.send_text('ping', websocket) # send ping every x seconds (ws_ping_seconds)
-                    for notification in ws_notification_queue:
-                        flexprint('[bold red]send notification ' + str(notification) + ' via websocket broadcast...[/bold red]')
-                        await ws_manager.broadcast(notification) # send notification via broadcast
-                    
+                    # every client has its own handler => send to own client only (a broadcast fails on any closed connection)
+                    for notification in list(ws_notification_queue):
+                        flexprint('[bold red]send notification ' + str(notification) + ' via websocket...[/bold red]')
+                        await ws_manager.send_text(notification, websocket)
         except WebSocketDisconnect:
-            ws_manager.disconnect(websocket)
+            pass
         except Exception as e:
             if errorlog is True:
                 flexprint(f"[bold red]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} websocket_endpoint error[/bold red]: {e}")
                 flexprint(str(data))
+        finally:
+            drain_task.cancel()
+            ws_manager.disconnect(websocket)
 else:
     # REST-Webserver without fastAPI plugin (for inapp server)
 
@@ -1380,6 +1395,15 @@ else:
     # Websocket-Server
     # ---------------------------------------------------------
 
+    async def ws_drain_incoming(websocket):
+        # the app answers every message (also pings and notifications) with 'received'. These answers must always be read:
+        # after 32 unread messages websockets stops reading, misses the keepalive pong and closes the connection
+        try:
+            async for _ in websocket:
+                pass
+        except websockets.exceptions.ConnectionClosed:
+            pass
+
     async def ws_handler(websocket):
         global ws_update_queue, ws_notification_queue
         if websocket.path != "/ws":
@@ -1388,9 +1412,11 @@ else:
             return
             
         ws_ping_seconds = 15
-        last_ping = datetime.now()
+        last_ping = datetime.min # send first ping immediately after connect
+        data = None
+        await ws_manager.connect(websocket)
+        drain_task = asyncio.create_task(ws_drain_incoming(websocket))
         try:
-            await ws_manager.connect(websocket)
             ip = websocket.remote_address[0]
             data = getInfoData()
             ws_update_queue[ip] = [data]
@@ -1399,30 +1425,35 @@ else:
         
             while True:
                 await asyncio.sleep(1)
+                if drain_task.done(): # client disconnected
+                    break
                 flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] clients: {','.join(ws_update_queue.keys())}, ")
+                # ping is independent of the update queue, otherwise frequent info updates suppress it
+                if (last_ping + timedelta(0,ws_ping_seconds)) < datetime.now():
+                    last_ping = datetime.now()
+                    flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] ping client: {websocket.remote_address}")
+                    await ws_manager.send_text('ping', websocket) # send ping every x seconds (ws_ping_seconds)
                 if ip in ws_update_queue and len(ws_update_queue[ip]) > 0:
                     data = ws_update_queue[ip][0]
                     flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] sending info data to: {websocket.remote_address}, app_displaystr: {data['app_displaystr']}")
                     await ws_manager.send_json(data, websocket)
-                    message = await websocket.recv()
-                    flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] received from {websocket.remote_address}: {message}")
-                    if message == 'received' and len(ws_update_queue[ip]) > 0:
+                    if len(ws_update_queue[ip]) > 0:
                         ws_update_queue[ip].pop(0)
                         flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] pop queue from {websocket.remote_address}, rest: {len(ws_update_queue[ip])}")
                 else:
-                    if (last_ping + timedelta(0,ws_ping_seconds)) < datetime.now():
-                        last_ping = datetime.now()
-                        flexprint(f"[bold magenta]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} =>[/bold magenta] ping client: {websocket.remote_address}")
-                        await ws_manager.send_text('ping', websocket) # send ping every x seconds (ws_ping_seconds)
-                    for notification in ws_notification_queue:
-                        flexprint('[bold red]send notification ' + str(notification) + ' via websocket broadcast...[/bold red]')
-                        await ws_manager.broadcast(notification) # send messages via broadcast
-        except websockets.exceptions.ConnectionClosedError:
-            ws_manager.disconnect(websocket)
+                    # every client has its own handler => send to own client only (a broadcast fails on any closed connection)
+                    for notification in list(ws_notification_queue):
+                        flexprint('[bold red]send notification ' + str(notification) + ' via websocket...[/bold red]')
+                        await ws_manager.send_text(notification, websocket)
+        except websockets.exceptions.ConnectionClosed: # normal close (ConnectionClosedOK) and connection errors
+            pass
         except Exception as e:
             if errorlog is True:
                 flexprint(f"[bold red]websocket {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} websocket_endpoint error[/bold red]: {e}")
                 flexprint(str(data))
+        finally:
+            drain_task.cancel()
+            ws_manager.disconnect(websocket)
 
     ws_loop = None
     ws_server = None

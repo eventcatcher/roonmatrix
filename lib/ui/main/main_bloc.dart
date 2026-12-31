@@ -67,8 +67,12 @@ class MainBloc extends Bloc<MainEvent, MainState> {
   final int portWebSocket = 8100;
   final bool restartWithConfirmation =
       Platform.isWindows || Platform.isLinux; // || Platform.isIOS
-  final bool logAppCycleResume = false;
-  final bool logRestServerChecks = false;
+  final bool logAppCycleResume =
+      false; // true: log AppCycleResume data with key logAppCycleResume + display localHostIp and state for this ip (exist in device list, info received, updatedAt)
+  final bool logRestServerChecks =
+      false; // true: log RestServer data with key checkRestServerOnResume
+  final bool debugPing =
+      false; // true: display time since last ping in seconds per device + display localHostIp and state for this ip (exist in device list, info received, updatedAt)
 
   http.Client client = http.Client();
   Map<String, dynamic> translations = {};

@@ -328,7 +328,8 @@ class StartPageState extends State<StartPage> with TickerProviderStateMixin {
                                 translations: translations,
                                 logMessage: mainState.logMessage,
                               ),
-                            if (mainBloc.logAppCycleResume == true)
+                            if (mainBloc.logAppCycleResume == true ||
+                                mainBloc.debugPing == true)
                               Text(
                                 'localHostIp: ${mainState.localHostIp}, dev: ${mainState.devices.contains(mainState.localHostIp)}, info: ${mainState.info.containsKey(mainState.localHostIp)}, updatedAt: ${mainState.pingData[mainState.localHostIp]?.updatedAt}',
                               ),

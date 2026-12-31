@@ -477,6 +477,7 @@ class _DeviceListItemState extends State<DeviceListItem> {
                                   translations: translations,
                                   ip: ip,
                                   isVirtualDevice: widget.isVirtualDevice,
+                                  debugPing: mainBloc.debugPing,
                                   connected: connected,
                                   pingData: pingData,
                                   info: info,
